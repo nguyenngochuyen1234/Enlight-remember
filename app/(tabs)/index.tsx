@@ -1,98 +1,276 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
-
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+import { ScreenLayout } from "@/components/layout/ScreenLayout";
+import { StatsCard } from "@/components/ui/StatsCard";
+import { ThemedText } from "@/components/ui/ThemedText";
+import { useFolders } from "@/hooks/use-folders";
+import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { fetchWordsData } from "@/store/wordsSlice";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import { router, useFocusEffect } from "expo-router";
+import { useCallback } from "react";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { FolderCard } from "../components/folder/FolderCard";
+import { SummaryCard } from "../components/home/SummaryCard";
+import { COLORS } from "../themes/colors";
+import { commonStyles } from "../themes/styles";
 
 export default function HomeScreen() {
-  return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+  const { folders, loading } = useFolders();
+  const dispatch = useAppDispatch();
+  
+  // Get Redux state
+  const { stats, loading: wordsLoading } = useAppSelector((state) => state.words);
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+  // Fetch words data when screen is focused
+  useFocusEffect(
+    useCallback(() => {
+      dispatch(fetchWordsData());
+    }, [dispatch])
+  );
+
+  // Get current date strings in Vietnamese
+  const days = ["Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
+  const now = new Date();
+  const dateStr = `${days[now.getDay()]}, ${now.getDate()} Th${now.getMonth() + 1}`;
+
+  return (
+    <ScreenLayout>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Header: Date, Greeting, Streak, Avatar */}
+        <View style={styles.header}>
+          <View style={styles.headerLeft}>
+            <ThemedText type="caption" weight="medium" color={COLORS.gray}>
+              {dateStr.toUpperCase()}
+            </ThemedText>
+            <View style={styles.greetingRow}>
+               <ThemedText type="h1" weight="extraBold">Chào Alex!</ThemedText>
+               <ThemedText style={styles.emoji}> ✨</ThemedText>
+            </View>
+          </View>
+          
+          <View style={styles.headerRight}>
+             <View style={styles.streakBadge}>
+                <MaterialIcons name="local-fire-department" size={20} color="#F59E0B" />
+                <ThemedText weight="bold" color="#B45309">7</ThemedText>
+             </View>
+             <View style={styles.avatarWrap}>
+                <MaterialIcons name="person" size={24} color={COLORS.textMuted} />
+             </View>
+          </View>
+        </View>
+
+        {/* Green Summary Card */}
+        <SummaryCard
+          totalWords={stats.total}
+          onStart={() => router.push("/flashcard")}
+        />
+
+        {/* Stats Row: Review and New words */}
+        <View style={styles.statsRow}>
+           <Pressable 
+             style={{ flex: 1 }}
+             onPress={() => router.push("/review")}
+           >
+             <StatsCard 
+               icon="history" 
+               count={stats.toReview} 
+               label="Cần ôn tập" 
+               color="#6366F1" 
+               backgroundColor="#EEF2FF" 
+             />
+           </Pressable>
+           <Pressable 
+             style={{ flex: 1 }}
+             onPress={() => router.push("/review")}
+           >
+             <StatsCard 
+               icon="star-outline" 
+               count={stats.newWords} 
+               label="Từ mới tinh" 
+               color="#F43F5E" 
+               backgroundColor="#FFF1F2" 
+             />
+           </Pressable>
+        </View>
+
+        {/* Your Collections section */}
+        <View style={styles.sectionHeader}>
+          <ThemedText type="h2" weight="extraBold">Bộ thẻ của bạn</ThemedText>
+          <Pressable onPress={() => router.push("/library")}>
+            <ThemedText type="body" weight="semibold" color={COLORS.accent}>
+              Xem hết {'>'}
+            </ThemedText>
+          </Pressable>
+        </View>
+
+        {loading ? (
+          <View style={styles.loadingContainer}>
+            <ThemedText type="body" color={COLORS.textMuted}>Đang tải thư mục...</ThemedText>
+          </View>
+        ) : folders.length === 0 ? (
+          <View style={styles.emptyContainer}>
+            <MaterialIcons name="folder-open" size={48} color={COLORS.border} />
+            <ThemedText type="body" color={COLORS.textMuted} style={styles.emptyText}>
+              Bạn chưa có bộ sưu tập nào
+            </ThemedText>
+          </View>
+        ) : (
+          folders.map((folder) => (
+            <FolderCard
+              key={folder.id}
+              id={Number(folder.id)}
+              name={folder.name}
+              color={folder.color}
+              icon={folder.icon}
+            />
+          ))
+        )}
+
+        <View style={{ height: 100 }} />
+      </ScrollView>
+
+      {/* FAB */}
+      <Pressable
+        style={commonStyles.fab}
+        onPress={() => router.push("/add-folder")}
+      >
+        <MaterialIcons name="add" size={32} color={COLORS.white} />
+      </Pressable>
+    </ScreenLayout>
   );
 }
 
+
 const styles = StyleSheet.create({
-  titleContainer: {
+  scroll: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+  },
+  scrollContent: {
+    paddingHorizontal: 20,
+    paddingBottom: 24,
+  },
+  /* ===== Header ===== */
+  header: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingVertical: 24,
+  },
+  headerLeft: {},
+  dateText: {
+    fontSize: 14,
+    color: "#9CA3AF",
+    fontWeight: "500",
+    marginBottom: 4,
+  },
+  greetingRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
   },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
+  greetingText: {
+    fontSize: 28,
+    fontWeight: "800",
+    color: "#1F2937",
   },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
+  emoji: {
+    fontSize: 24,
+  },
+  headerRight: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  streakBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#FFF7ED",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+    gap: 6,
+    borderWidth: 1,
+    borderColor: "#FFEDD5",
+  },
+  streakText: {
+    fontSize: 16,
+    fontWeight: "700",
+    color: "#B45309",
+  },
+  avatarWrap: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: "#F3F4F6",
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+  },
+  /* ===== Stats Row ===== */
+  statsRow: {
+    flexDirection: 'row',
+    gap: 16,
+    marginBottom: 32,
+  },
+  statsCard: {
+    flex: 1,
+    borderRadius: 24,
+    padding: 20,
+    justifyContent: 'center',
+  },
+  statsIconWrap: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.6)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
+  statsNumber: {
+    fontSize: 28,
+    fontWeight: '800',
+    color: '#1F2937',
+  },
+  statsLabel: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: '#6B7280',
+    marginTop: 2,
+  },
+  /* ===== Section ===== */
+  sectionHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 20,
+  },
+  sectionTitle: {
+    fontSize: 22,
+    fontWeight: "800",
+    color: "#1F2937",
+  },
+  viewAll: {
+    fontSize: 15,
+    fontWeight: "600",
+    color: "#0FB5C3",
+  },
+ 
+  loadingContainer: {
+    padding: 40,
+    alignItems: "center",
+  },
+  emptyContainer: {
+    padding: 60,
+    alignItems: "center",
+  },
+  emptyText: {
+    marginTop: 12,
+    textAlign: "center",
   },
 });
+
