@@ -5,6 +5,8 @@ import { ThemedText } from '@/components/ui/ThemedText';
 import { Word } from '@/data/types/word.type';
 import { MaterialIcons } from '@expo/vector-icons';
 import confetti from 'canvas-confetti';
+import { Audio } from 'expo-av';
+import * as Speech from 'expo-speech';
 import React, { useEffect, useState } from 'react';
 import {
   Dimensions,
@@ -21,6 +23,7 @@ const { width } = Dimensions.get('window');
 
 interface QuizGameProps {
   word: Word;
+  otherWords?: Word[];
   onFinish?: (isCorrect: boolean) => void;
   onClose?: () => void;
 }
@@ -30,7 +33,7 @@ interface Question {
   options: string[]; // These are definitions
 }
 
-export const QuizGame: React.FC<QuizGameProps> = ({ word, onFinish, onClose }) => {
+export const QuizGame: React.FC<QuizGameProps> = ({ word, otherWords = [], onFinish, onClose }) => {
   const insets = useSafeAreaInsets();
   const [selectedOption, setSelectedOption] = useState<string | null>(null);
   const [isAnswered, setIsAnswered] = useState(false);
@@ -53,12 +56,30 @@ export const QuizGame: React.FC<QuizGameProps> = ({ word, onFinish, onClose }) =
       'A period of time during which a person is at work',
     ];
     
-    // Pick 3 random generic distractors
-    const shuffledGenerics = [...genericDistractors]
-      .filter(d => d !== word.definition)
-      .sort(() => 0.5 - Math.random());
+    // 1. Get definitions from other words
+    const otherDefinitions = otherWords
+      .map(w => w.definition)
+      .filter(d => d && d.toLowerCase() !== word.definition.toLowerCase());
     
-    const distractors = shuffledGenerics.slice(0, 3);
+    // 2. Pick up to 3 random distractors from other words
+    const uniqueOtherDefs = Array.from(new Set(otherDefinitions));
+    let distractors = uniqueOtherDefs
+      .sort(() => 0.5 - Math.random())
+      .slice(0, 3);
+    
+    // 3. Fill with generic distractors if needed
+    if (distractors.length < 3) {
+      const remainingCount = 3 - distractors.length;
+      const genericPool = genericDistractors.filter(
+        d => d.toLowerCase() !== word.definition.toLowerCase() && 
+             !distractors.some(existing => existing.toLowerCase() === d.toLowerCase())
+      );
+      const additional = genericPool
+        .sort(() => 0.5 - Math.random())
+        .slice(0, remainingCount);
+      distractors = [...distractors, ...additional];
+    }
+    
     const options = [word.definition, ...distractors].sort(() => 0.5 - Math.random());
     
     setQuestion({
@@ -68,7 +89,22 @@ export const QuizGame: React.FC<QuizGameProps> = ({ word, onFinish, onClose }) =
     
     setIsAnswered(false);
     setSelectedOption(null);
-  }, [word]);
+  }, [word, otherWords]);
+
+  const playWordAudio = async () => {
+    if (!question?.correctWord) return;
+    const w = question.correctWord;
+    if (w.audio_uri) {
+      try {
+        const { sound } = await Audio.Sound.createAsync({ uri: w.audio_uri });
+        await sound.playAsync();
+      } catch (error) {
+        Speech.speak(w.word, { language: 'en' });
+      }
+    } else {
+      Speech.speak(w.word, { language: 'en' });
+    }
+  };
 
   const handleSelectOption = (option: string) => {
     if (isAnswered || !question) return;
@@ -77,6 +113,9 @@ export const QuizGame: React.FC<QuizGameProps> = ({ word, onFinish, onClose }) =
     setIsAnswered(true);
 
     const isCorrect = option === question.correctWord.definition;
+    
+    // Phát âm từ vựng ngay khi trả lời
+    playWordAudio();
     
     if (isCorrect && Platform.OS === 'web') {
       confetti({
@@ -282,7 +321,7 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
   },
   wordTitle: {
-    fontSize: 36,
+    fontSize: 35,
     marginBottom: 4,
   },
   ipaText: {

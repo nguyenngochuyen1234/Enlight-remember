@@ -24,6 +24,7 @@ export const ThemedText: React.FC<ThemedTextProps> = ({
     color ? { color } : null,
     align ? { textAlign: align } : null,
     style,
+    
   ];
 
   return <Text style={textStyle} {...rest} />;

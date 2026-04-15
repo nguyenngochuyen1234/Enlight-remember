@@ -8,13 +8,14 @@ import { Word } from "@/data/types/word.type";
 import { Audio } from "expo-av";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Speech from "expo-speech";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-    Animated,
-    Dimensions,
-    ScrollView,
-    StyleSheet,
-    View,
+  Animated,
+  Dimensions,
+  PanResponder,
+  ScrollView,
+  StyleSheet,
+  View,
 } from "react-native";
 import { FlashcardSettingsModal } from "./components/flashcard/FlashcardSettingsModal";
 import { CardLayout, FlipCard } from "./components/flashcard/FlipCard";
@@ -36,6 +37,7 @@ export default function FlashcardScreen() {
     front: ["word", "ipa"],
     back: ["definition", "example", "image_uri"],
   });
+  const [isAutoPlay, setIsAutoPlay] = useState(true);
   
   const flipAnimation = useRef(new Animated.Value(0)).current;
 
@@ -76,7 +78,11 @@ export default function FlashcardScreen() {
       tension: 10,
       useNativeDriver: true,
     }).start();
+    
     setIsFlipped(!isFlipped);
+    if (!isFlipped && isAutoPlay) {
+      handlePlayAudio();
+    }
   };
 
   const handleRemember = () => {
@@ -99,6 +105,32 @@ export default function FlashcardScreen() {
       setCurrentIndex(currentIndex + 1);
     }
   };
+
+  const prevCard = () => {
+    if (currentIndex > 0) {
+      setIsFlipped(false);
+      flipAnimation.setValue(0);
+      setCurrentIndex(currentIndex - 1);
+    }
+  };
+
+  const panResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => false,
+        onMoveShouldSetPanResponder: (evt, gestureState) => {
+          return Math.abs(gestureState.dx) > 30 && Math.abs(gestureState.dy) < 30;
+        },
+        onPanResponderRelease: (evt, gestureState) => {
+          if (gestureState.dx > 50) {
+            prevCard();
+          } else if (gestureState.dx < -50) {
+            nextCard();
+          }
+        },
+      }),
+    [currentIndex, cards.length]
+  );
 
   const handlePlayAudio = async () => {
     if (!currentCard) return;
@@ -150,13 +182,15 @@ export default function FlashcardScreen() {
                 </ThemedText>
              </View>
 
-            <FlipCard 
-              card={cards[currentIndex]} 
-              isFlipped={isFlipped} 
-              onFlip={handleFlip} 
-              onPlay={handlePlayAudio}
-              layout={layout}
-            />
+            <View {...panResponder.panHandlers}>
+              <FlipCard 
+                card={cards[currentIndex]} 
+                isFlipped={isFlipped} 
+                onFlip={handleFlip} 
+                onPlay={handlePlayAudio}
+                layout={layout}
+              />
+            </View>
 
             <View style={styles.buttonContainer}>
               <AppButton 
@@ -168,15 +202,25 @@ export default function FlashcardScreen() {
                 style={styles.actionBtn}
               />
 
-              <View style={styles.row}>
-                <AppButton 
+                {/* <AppButton 
                    title="Phát âm"
                    onPress={handlePlayAudio}
                    type="outline"
                    icon="volume-up"
                    style={{ flex: 1 }}
-                />
-                {currentIndex < cards.length - 1 && (
+                /> */}
+              <View style={styles.row}>
+               
+                    <AppButton 
+                       title="Từ trước"
+                       onPress={prevCard}
+                       type="outline"
+                       icon="arrow-back"
+                       style={{ flex: 1.5 }}
+                       disabled={currentIndex === 0}
+                    />
+              
+              
                     <AppButton 
                        title="Tiếp theo"
                        onPress={nextCard}
@@ -184,20 +228,20 @@ export default function FlashcardScreen() {
                        icon="arrow-forward"
                        iconPosition="right"
                        style={{ flex: 1.5 }}
+                       disabled={currentIndex === cards.length - 1}
                     />
-                )}
               </View>
-
+           {
+            currentIndex === cards.length - 1 && (
               <AppButton 
-                  title="Chơi Game Quiz"
-                  onPress={() => {
-                    const idsArr = cards.map(c => c.id).join(',');
-                    router.push({ pathname: '/game', params: { ids: idsArr } });
-                  }}
-                  type="primary"
-                  icon="videogame-asset"
-                  style={{ marginTop: 8, backgroundColor: COLORS.warning }}
+                title="Bắt đầu luyện tập"
+                onPress={() => router.push( { pathname: "/game", params: { ids: cards.map(card => card.id) } })}
+                type="primary"
+                icon="videogame-asset"
+                style={{ flex: 1 }}
               />
+            )
+           }
             </View>
           </View>
         )}
@@ -208,6 +252,8 @@ export default function FlashcardScreen() {
         onClose={() => setIsSettingsVisible(false)}
         layout={layout}
         onLayoutChange={setLayout}
+        isAutoPlay={isAutoPlay}
+        onAutoPlayChange={setIsAutoPlay}
       />
     </ScreenLayout>
   );

@@ -31,6 +31,12 @@ export const createWord = async (wordData: Omit<Word, "id" | "created_at" | "upd
 export const getWordsToStudy = async (folderId: number): Promise<Word[]> => {
   const db = await dbPromise;
 
+  if (folderId === 0) {
+    return await db.getAllAsync<Word>(
+      `SELECT * FROM words WHERE status = 0 ORDER BY created_at ASC`
+    );
+  }
+
   return await db.getAllAsync<Word>(
     `SELECT * FROM words WHERE folder_id = ? AND status = 0 ORDER BY created_at ASC`,
     [folderId]
@@ -102,5 +108,19 @@ export const updateWord = async (id: number, wordData: Partial<Omit<Word, "id" |
   await db.runAsync(
     `UPDATE words SET ${sets.join(", ")} WHERE id = ?`,
     args
+  );
+};
+
+export const updateOverdueWords = async (): Promise<void> => {
+  const db = await dbPromise;
+  const now = Date.now();
+  
+  // Set study_time to now if it's in the past and status > 0
+  // (status 0 is for "New" words which might not have a strict study schedule yet,
+  // but usually study_time is set for them too. However, the user's logic 
+  // seems to target those already in the learning loop).
+  await db.runAsync(
+    `UPDATE words SET study_time = ?, updated_at = ? WHERE study_time < ? AND status > 0`,
+    [now, now, now]
   );
 };

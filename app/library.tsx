@@ -54,6 +54,7 @@ export default function LibraryScreen() {
             name={item.name}
             color={item.color}
             icon={item.icon}
+            wordCount={item.wordCount}
           />
         )}
         keyExtractor={(item) => item.id.toString()}

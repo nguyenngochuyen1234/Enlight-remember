@@ -10,6 +10,7 @@ import {
     StyleSheet,
     TouchableOpacity,
     View,
+    Switch,
 } from "react-native";
 import { CardLayout } from "./FlipCard";
 
@@ -18,6 +19,8 @@ interface Props {
   onClose: () => void;
   layout: CardLayout;
   onLayoutChange: (newLayout: CardLayout) => void;
+  isAutoPlay: boolean;
+  onAutoPlayChange: (value: boolean) => void;
 }
 
 const DISPLAY_FIELDS: { key: keyof Word; label: string }[] = [
@@ -33,6 +36,8 @@ export const FlashcardSettingsModal = ({
   onClose,
   layout,
   onLayoutChange,
+  isAutoPlay,
+  onAutoPlayChange,
 }: Props) => {
   const toggleField = (side: "front" | "back", field: keyof Word) => {
     const newSideFields = layout[side].includes(field)
@@ -115,6 +120,19 @@ export const FlashcardSettingsModal = ({
                 })}
               </View>
             </View>
+
+            <View style={styles.section}>
+              <ThemedText type="label" color={COLORS.gray} style={styles.sectionTitle}>TÙY CHỈNH KHÁC</ThemedText>
+              <View style={styles.settingRow}>
+                <ThemedText type="body" weight="medium">Lật thẻ tự động phát âm</ThemedText>
+                <Switch 
+                  value={isAutoPlay} 
+                  onValueChange={onAutoPlayChange} 
+                  trackColor={{ false: COLORS.grayLight, true: COLORS.tealLight }}
+                  thumbColor={isAutoPlay ? COLORS.teal : COLORS.gray}
+                />
+              </View>
+            </View>
           </ScrollView>
 
           <AppButton 
@@ -191,5 +209,11 @@ const styles = StyleSheet.create({
   },
   saveBtn: {
     marginTop: 16,
+  },
+  settingRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingVertical: 8,
   },
 });

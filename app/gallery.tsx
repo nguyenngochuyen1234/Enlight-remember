@@ -10,11 +10,11 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as Speech from "expo-speech";
 import { useCallback, useState } from 'react';
 import {
-    ActivityIndicator,
-    FlatList,
-    Pressable,
-    StyleSheet,
-    View
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  StyleSheet,
+  View
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { VocabCard } from './components/gallery/GalleryVocabCard';

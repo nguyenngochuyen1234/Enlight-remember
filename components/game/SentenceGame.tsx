@@ -8,13 +8,13 @@ import { MaterialIcons } from '@expo/vector-icons';
 import confetti from 'canvas-confetti';
 import React, { useState } from 'react';
 import {
-    Dimensions,
-    Image,
-    Platform,
-    ScrollView,
-    StyleSheet,
-    TextInput,
-    View
+  Dimensions,
+  Image,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  View
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -192,7 +192,7 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
   },
   wordTitle: {
-    fontSize: 42,
+    fontSize: 35,
     marginBottom: 4,
   },
   definitionText: {
@@ -247,7 +247,7 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   scoreText: {
-    fontSize: 24,
+    fontSize: 23,
     fontWeight: '900',
   },
   feedbackBox: {

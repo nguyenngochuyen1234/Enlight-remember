@@ -3,6 +3,13 @@ import { Word } from '@/data/types/word.type';
 import { getNextStudyTime, updateStatus } from '@/utils/spacedRepetition';
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
+export interface SRMStage {
+  id: string;
+  label: string;
+  days: number;
+  count: number;
+}
+
 interface WordsState {
   newWords: Word[];
   wordsToReview: Word[];
@@ -19,6 +26,7 @@ interface WordsState {
   };
   loading: boolean;
   error: string | null;
+  srmStages: SRMStage[];
 }
 
 const initialState: WordsState = {
@@ -37,6 +45,12 @@ const initialState: WordsState = {
   },
   loading: false,
   error: null,
+  srmStages: [
+    { id: '1', label: 'Học mới', days: 1, count: 0 },
+    { id: '2', label: 'Ghi nhớ', days: 3, count: 0 },
+    { id: '3', label: 'Củng cố', days: 7, count: 0 },
+    { id: '4', label: 'Thành thạo', days: 30, count: 0 },
+  ],
 };
 
 // Async thunks
@@ -59,6 +73,17 @@ export const fetchWordsData = createAsyncThunk(
         srm,
       },
     };
+  }
+);
+
+
+export const checkAndUpdateOverdueWords = createAsyncThunk(
+  'words/updateOverdue',
+  async (_, { dispatch }) => {
+    const { updateOverdueWords } = await import('@/data/sqlite/word.sqlite');
+    await updateOverdueWords();
+    // After updating, refetch stats to ensure UI is in sync
+    dispatch(fetchWordsData());
   }
 );
 
@@ -100,6 +125,9 @@ const wordsSlice = createSlice({
     clearError: (state) => {
       state.error = null;
     },
+    setSrmStages: (state, action) => {
+      state.srmStages = action.payload;
+    },
   },
   extraReducers: (builder) => {
     builder
@@ -139,5 +167,5 @@ const wordsSlice = createSlice({
   },
 });
 
-export const { clearError } = wordsSlice.actions;
+export const { clearError, setSrmStages } = wordsSlice.actions;
 export default wordsSlice.reducer;

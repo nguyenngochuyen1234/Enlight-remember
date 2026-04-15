@@ -11,9 +11,10 @@ type FolderCardProps = {
   name: string;
   color?: string;
   icon?: string;
+  wordCount?: number;
 };
 
-export function FolderCard({ id, name, color, icon }: FolderCardProps) {
+export function FolderCard({ id, name, color, icon, wordCount = 0 }: FolderCardProps) {
   // Detect color
   const isHex = color?.startsWith("#");
   const folderColor = isHex ? color : COLORS.teal;
@@ -55,12 +56,12 @@ export function FolderCard({ id, name, color, icon }: FolderCardProps) {
         </View>
 
         <View style={styles.content}>
-          <ThemedText type="h3" weight="bold">{name}</ThemedText>
-          <ThemedText type="caption" style={styles.subtitle}>80/100 từ • Đã thuộc 80%</ThemedText>
-          
-          <View style={styles.progressTrack}>
-            <View style={[styles.progressFill, { width: '80%', backgroundColor: folderColor }]} />
-          </View>
+          <ThemedText type="h3" weight="bold">
+            {name}
+          </ThemedText>
+          <ThemedText type="caption" style={styles.subtitle} color={COLORS.textMuted}>
+            {wordCount} từ
+          </ThemedText>
         </View>
 
         <Pressable style={styles.playBtn} onPress={goToGallery}>

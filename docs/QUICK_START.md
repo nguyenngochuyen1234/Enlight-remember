@@ -5,7 +5,7 @@
 Spaced repetition is a learning technique that helps you remember information by reviewing it at increasing intervals. This app uses a 6-stage system to optimize your vocabulary retention:
 
 **Stage 0 → 1 → 2 → 3 → 4 → 5**
-- New words start at stage 0
+- The new word starts at level 0; the status is only changed to 1 when the player completes the entire game.
 - Correct answers move you forward (+1 stage)
 - Incorrect answers move you back (-1 stage)
 - Each stage has a longer review interval

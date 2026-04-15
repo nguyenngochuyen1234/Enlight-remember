@@ -1,12 +1,15 @@
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Audio } from 'expo-av';
 import { useRouter } from 'expo-router';
+import * as Speech from 'expo-speech';
 import React, { useEffect, useState } from 'react';
-import { Dimensions, Modal, ScrollView, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
+import { Dimensions, FlatList, Modal, ScrollView, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { Word } from '@/data/types/word.type';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
-import { fetchWordsData } from '@/store/wordsSlice';
+import { fetchWordsData, setSrmStages, SRMStage } from '@/store/wordsSlice';
 
 const { width } = Dimensions.get('window');
 
@@ -22,17 +25,10 @@ const COLORS = {
   white: '#FFFFFF',
 };
 
-interface SRMStage {
-  id: string;
-  label: string;
-  days: number;
-  count: number;
-}
-
 export default function StatisticsScreen() {
   const router = useRouter();
   const dispatch = useAppDispatch();
-  const { stats, loading } = useAppSelector((state) => state.words);
+  const { stats, loading, srmStages } = useAppSelector((state) => state.words);
 
   // Goal State
   const [monthGoal, setMonthGoal] = useState(600);
@@ -41,32 +37,31 @@ export default function StatisticsScreen() {
   const [modalMonthlyInput, setModalMonthlyInput] = useState('');
 
   // SRM State
-  const [srmStages, setSrmStages] = useState<SRMStage[]>([
-    { id: '1', label: 'Học mới', days: 1, count: 0 },
-    { id: '2', label: 'Ghi nhớ', days: 3, count: 0 },
-    { id: '3', label: 'Cùng cố', days: 7, count: 0 },
-    { id: '4', label: 'Thành thạo', days: 30, count: 0 },
-  ]);
   const [isSrmModalVisible, setSrmModalVisible] = useState(false);
   const [newStageLabel, setNewStageLabel] = useState('');
   const [newStageDays, setNewStageDays] = useState('');
+
+  // Word List Modal State
+  const [isWordListModalVisible, setWordListModalVisible] = useState(false);
+  const [selectedStageWords, setSelectedStageWords] = useState<Word[]>([]);
+  const [selectedStageTitle, setSelectedStageTitle] = useState('');
+  const [listLoading, setListLoading] = useState(false);
 
   useEffect(() => {
     dispatch(fetchWordsData());
   }, [dispatch]);
 
-  // Sync SRM counts from Redux stats
-  useEffect(() => {
+  // Derive display stages with dynamic count from DB stats
+  const displaySrmStages = srmStages.map(stage => {
+    let count = stage.count;
     if (stats.srm) {
-      setSrmStages(prev => prev.map(stage => {
-        if (stage.days === 1) return { ...stage, count: stats.srm.new };
-        if (stage.days === 3) return { ...stage, count: stats.srm.learning };
-        if (stage.days === 7 || stage.days === 14) return { ...stage, count: stats.srm.retaining };
-        if (stage.days === 30) return { ...stage, count: stats.srm.mastered };
-        return stage;
-      }));
+      if (stage.days === 1) count = stats.srm.new;
+      else if (stage.days === 3) count = stats.srm.learning;
+      else if (stage.days === 7 || stage.days === 14) count = stats.srm.retaining;
+      else if (stage.days === 30) count = stats.srm.mastered;
     }
-  }, [stats.srm]);
+    return { ...stage, count };
+  });
 
   const totalWords = stats.total || 0;
   const daysInMonth = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0).getDate();
@@ -75,7 +70,7 @@ export default function StatisticsScreen() {
 
   const dailyGoal = Math.round(monthGoal / daysInMonth);
 
-  const maxSRM = Math.max(...srmStages.map(s => s.count), 1);
+  const maxSRM = Math.max(...displaySrmStages.map(s => s.count), 1);
 
   // Modal Handlers
   const handleOpenGoalModal = () => {
@@ -104,19 +99,67 @@ export default function StatisticsScreen() {
 
   const addSrmStage = () => {
     if (newStageLabel && newStageDays) {
-      setSrmStages([...srmStages, {
+      const updatedStages = [...srmStages, {
         id: Date.now().toString(),
         label: newStageLabel,
         days: parseInt(newStageDays),
         count: 0
-      }].sort((a, b) => a.days - b.days));
+      }].sort((a, b) => a.days - b.days);
+      
+      dispatch(setSrmStages(updatedStages));
       setNewStageLabel('');
       setNewStageDays('');
     }
   };
 
+  const handleStagePress = async (stage: SRMStage) => {
+    setListLoading(true);
+    setSelectedStageTitle(stage.label);
+    setWordListModalVisible(true);
+    
+    try {
+      const { getWordsBySRMGroup } = await import('@/data/sqlite/wordStats.sqlite');
+      let group: 'new' | 'learning' | 'retaining' | 'mastered' = 'new';
+      
+      if (stage.days === 1) group = 'new';
+      else if (stage.days === 3) group = 'learning';
+      else if (stage.days === 7 || stage.days === 14) group = 'retaining';
+      else if (stage.days === 30) group = 'mastered';
+      
+      const words = await getWordsBySRMGroup(group);
+      setSelectedStageWords(words);
+    } catch (error) {
+      console.error("Error fetching words for stage:", error);
+    } finally {
+      setListLoading(false);
+    }
+  };
+
+  const formatDate = (timestamp?: number) => {
+    if (!timestamp) return 'Chưa có lịch';
+    const date = new Date(timestamp);
+    return date.toLocaleDateString('vi-VN', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric'
+    });
+  };
+
+  const playWordAudio = async (word: Word) => {
+    if (word.audio_uri) {
+      try {
+        const { sound } = await Audio.Sound.createAsync({ uri: word.audio_uri });
+        await sound.playAsync();
+      } catch {
+        Speech.speak(word.word, { language: 'en-US' });
+      }
+    } else {
+      Speech.speak(word.word, { language: 'en-US' });
+    }
+  };
+
   const removeSrmStage = (id: string) => {
-    setSrmStages(srmStages.filter(s => s.id !== id));
+    dispatch(setSrmStages(srmStages.filter(s => s.id !== id)));
   };
 
   return (
@@ -201,12 +244,13 @@ export default function StatisticsScreen() {
             </TouchableOpacity>
           </View>
 
-          {srmStages.map(stage => (
+          {displaySrmStages.map(stage => (
             <SRMRow 
               key={stage.id} 
               label={`${stage.days} ngày (${stage.label})`} 
               count={stage.count} 
               progress={stage.count / maxSRM} 
+              onPress={() => handleStagePress(stage)}
             />
           ))}
         </View>
@@ -263,7 +307,7 @@ export default function StatisticsScreen() {
               </View>
 
               <ScrollView style={styles.srmList}>
-                {srmStages.map((stage) => (
+                {displaySrmStages.map((stage) => (
                   <View key={stage.id} style={styles.srmItem}>
                     <View>
                       <ThemedText style={styles.srmItemLabel}>{stage.label}</ThemedText>
@@ -301,6 +345,58 @@ export default function StatisticsScreen() {
           </View>
         </Modal>
 
+        {/* Word List Modal */}
+        <Modal visible={isWordListModalVisible} transparent animationType="slide">
+          <View style={styles.modalOverlay}>
+            <View style={[styles.modalContent, { height: '80%', paddingBottom: 10 }]}>
+              <View style={styles.modalHeader}>
+                <ThemedText style={styles.modalTitle}>Danh sách: {selectedStageTitle}</ThemedText>
+                <TouchableOpacity onPress={() => setWordListModalVisible(false)}>
+                  <Ionicons name="close" size={24} color={COLORS.text} />
+                </TouchableOpacity>
+              </View>
+
+              {listLoading ? (
+                <View style={styles.loadingContainer}>
+                  <ThemedText>Đang tải...</ThemedText>
+                </View>
+              ) : selectedStageWords.length === 0 ? (
+                <View style={styles.emptyContainer}>
+                  <MaterialCommunityIcons name="folder-open-outline" size={48} color={COLORS.subtext} />
+                  <ThemedText style={styles.emptyText}>Chưa có từ vựng nào trong giai đoạn này</ThemedText>
+                </View>
+              ) : (
+                <FlatList
+                  data={selectedStageWords}
+                  keyExtractor={(item) => item.id}
+                  renderItem={({ item }) => (
+                    <View style={styles.wordListItem}>
+                      <View style={{ flex: 1 }}>
+                        <ThemedText style={styles.wordName}>{item.word}</ThemedText>
+                        <ThemedText style={styles.wordDesc} numberOfLines={2}>{item.definition}</ThemedText>
+                        <View style={styles.nextStudyRow}>
+                          <Ionicons name="calendar-outline" size={12} color={COLORS.subtext} />
+                          <ThemedText style={styles.nextStudyText}>
+                            Học tiếp: {formatDate(item.study_time)}
+                          </ThemedText>
+                        </View>
+                      </View>
+                      <TouchableOpacity 
+                        style={styles.playIconButton} 
+                        onPress={() => playWordAudio(item)}
+                      >
+                        <Ionicons name="volume-high" size={20} color={COLORS.white} />
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                  showsVerticalScrollIndicator={false}
+                  contentContainerStyle={{ paddingBottom: 20 }}
+                />
+              )}
+            </View>
+          </View>
+        </Modal>
+
         {/* Weekly Activity */}
         <View style={styles.sectionCard}>
           <View style={styles.sectionHeader}>
@@ -326,9 +422,9 @@ export default function StatisticsScreen() {
   );
 }
 
-function SRMRow({ label, count, progress }: { label: string, count: number, progress: number }) {
+function SRMRow({ label, count, progress, onPress }: { label: string, count: number, progress: number, onPress: () => void }) {
   return (
-    <View style={styles.srmRow}>
+    <TouchableOpacity style={styles.srmRow} onPress={onPress}>
       <View style={styles.srmLabelRow}>
         <ThemedText style={styles.srmLabel}>{label}</ThemedText>
         <ThemedText style={styles.srmCount}>{count} từ</ThemedText>
@@ -336,7 +432,7 @@ function SRMRow({ label, count, progress }: { label: string, count: number, prog
       <View style={styles.srmBarBackground}>
         <View style={[styles.srmBarFill, { width: `${progress * 100}%` }]} />
       </View>
-    </View>
+    </TouchableOpacity>
   );
 }
 
@@ -703,5 +799,61 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     marginLeft: 8,
+  },
+  /* Word List Modal Styles */
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  emptyContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    opacity: 0.5,
+  },
+  emptyText: {
+    marginTop: 12,
+    fontSize: 14,
+    color: COLORS.subtext,
+  },
+  wordListItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F9FAFB',
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: '#F3F4F6',
+  },
+  wordName: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: COLORS.text,
+  },
+  wordDesc: {
+    fontSize: 13,
+    color: COLORS.subtext,
+    marginTop: 2,
+  },
+  playIconButton: {
+    width: 36,
+    height: 36,
+    backgroundColor: COLORS.primary,
+    borderRadius: 18,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginLeft: 12,
+  },
+  nextStudyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 6,
+    gap: 4,
+  },
+  nextStudyText: {
+    fontSize: 11,
+    color: COLORS.subtext,
   },
 });

@@ -1,6 +1,5 @@
 import { COLORS } from "@/app/themes/colors";
 import { QuizGame } from "@/components/game/QuizGame";
-import { SentenceGame } from "@/components/game/SentenceGame";
 import { SpellingGame } from "@/components/game/SpellingGame";
 import { WordScrambleGame } from "@/components/game/WordScrambleGame";
 import { BaseHeader } from "@/components/layout/BaseHeader";
@@ -10,6 +9,7 @@ import { ThemedText } from "@/components/ui/ThemedText";
 import { getWordsToStudy } from "@/data/sqlite/word.sqlite";
 import { Word } from "@/data/types/word.type";
 import { useWordReview } from "@/hooks/use-word-review";
+import { MaterialIcons } from "@expo/vector-icons";
 import { Audio } from "expo-av";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Speech from "expo-speech";
@@ -18,9 +18,11 @@ import {
   ActivityIndicator,
   ScrollView,
   StyleSheet,
+  TouchableOpacity,
   View,
 } from "react-native";
-import { FlipCard } from "./components/flashcard/FlipCard";
+import { FlashcardSettingsModal } from "./components/flashcard/FlashcardSettingsModal";
+import { CardLayout, FlipCard } from "./components/flashcard/FlipCard";
 
 type Phase = "FLASHCARDS" | "GAMES" | "COMPLETED";
 type GameType = "QUIZ" | "SCRAMBLE" | "SPELLING" | "SENTENCE";
@@ -29,7 +31,6 @@ export default function StudyScreen() {
   const router = useRouter();
   const { folderId } = useLocalSearchParams<{ folderId: string }>();
   const { submitReview } = useWordReview();
-
   const [words, setWords] = useState<Word[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   
@@ -37,15 +38,18 @@ export default function StudyScreen() {
   const [currentWordIndex, setCurrentWordIndex] = useState(0);
   const [currentGameType, setCurrentGameType] = useState<GameType>("QUIZ");
   const [isFlipped, setIsFlipped] = useState(false);
+  
+  const [isSettingsVisible, setIsSettingsVisible] = useState(false);
+  const [layout, setLayout] = useState<CardLayout>({
+    front: ["word", "ipa"],
+    back: ["definition", "example", "image_uri"],
+  });
+  const [isAutoPlay, setIsAutoPlay] = useState(true);
 
   useEffect(() => {
     const fetchWords = async () => {
-      if (!folderId) {
-        setIsLoading(false);
-        return;
-      }
       try {
-        const fetchedWords = await getWordsToStudy(parseInt(folderId, 10));
+        const fetchedWords = await getWordsToStudy(parseInt(folderId || "0", 10));
         setWords(fetchedWords);
       } catch (error) {
         console.error("Error fetching study words:", error);
@@ -60,9 +64,10 @@ export default function StudyScreen() {
   const getInitialGameForWord = (word: Word) => {
     if (word.status === 0) return "QUIZ";
     // For review words, cycle through games based on status (1-5)
-    // Map: 1->QUIZ, 2->SCRAMBLE, 3->SPELLING, 4->SENTENCE, 5->QUIZ
-    const gameMap: GameType[] = ["SENTENCE", "QUIZ", "SCRAMBLE", "SPELLING"];
-    return gameMap[word.status % 4];
+    // Map: 0->QUIZ, 1->SCRAMBLE, 2->SPELLING, 3->SENTENCE, 5->QUIZ
+    const gameMap: GameType[] = ["SENTENCE", "QUIZ", "SCRAMBLE"];
+    // const gameMap: GameType[] = ["SENTENCE", "QUIZ", "SCRAMBLE", "SPELLING"];
+    return gameMap[word.status % 3];
   };
 
   const handleFinishFlashcardPhase = () => {
@@ -75,18 +80,16 @@ export default function StudyScreen() {
 
   const handleNextGame = async (isCorrect: boolean) => {
     const currentWord = words[currentWordIndex];
-    
-    // Update word status based on the game result 
-    try {
-      await submitReview(currentWord.id, isCorrect);
-    } catch (error) {
-      console.error("Error submitting review:", error);
-    }
-
     const isNewWord = currentWord.status === 0;
 
-    // Movement logic
-    const moveToNextWord = () => {
+    const finalizeWord = async () => {
+      // Update word status based on the final game result 
+      try {
+        await submitReview(currentWord.id, isCorrect);
+      } catch (error) {
+        console.error("Error submitting review:", error);
+      }
+
       if (currentWordIndex < words.length - 1) {
         const nextIdx = currentWordIndex + 1;
         setCurrentWordIndex(nextIdx);
@@ -102,14 +105,15 @@ export default function StudyScreen() {
         setCurrentGameType("SCRAMBLE");
       } else if (currentGameType === "SCRAMBLE") {
         setCurrentGameType("SPELLING");
-      } else if (currentGameType === "SPELLING") {
-        setCurrentGameType("SENTENCE");
+      // } else if (currentGameType === "SPELLING") {
+      //   setCurrentGameType("SENTENCE");
       } else {
-        moveToNextWord();
+        // Complete the entire game sequence for a new word
+        await finalizeWord();
       }
     } else {
       // Review word: ONLY 1 game required based on status
-      moveToNextWord();
+      await finalizeWord();
     }
   };
 
@@ -165,32 +169,55 @@ export default function StudyScreen() {
 
     return (
       <ScreenLayout>
-        <BaseHeader title="Bước 1: Ghi nhớ" onRightPress={() => handleFinishFlashcardPhase()} rightIcon="arrow-forward" />
+        <BaseHeader 
+          title="Bước 1: Ghi nhớ" 
+          onRightPress={() => setIsSettingsVisible(true)} 
+          rightIcon="settings" 
+        />
         <View style={styles.progressBarContainer}>
           <View style={[styles.progressBar, { width: `${progress}%` }]} />
         </View>
 
         <ScrollView contentContainerStyle={styles.flashcardContent}>
-          <View style={styles.statsHeader}>
+          <View style={[styles.statsHeader, { justifyContent: 'space-between', paddingHorizontal: 10 }]}>
+            <View style={{ width: 24 }} />
             <ThemedText weight="bold" color={COLORS.teal}>
               Từ {currentWordIndex + 1} / {words.length}
             </ThemedText>
+            <TouchableOpacity 
+              onPress={() => router.push({ 
+                pathname: '/add-word', 
+                params: { wordId: currentWord.id, folderId: folderId || "" } 
+              })}
+            >
+              <MaterialIcons name="edit" size={24} color={COLORS.teal} />
+            </TouchableOpacity>
           </View>
 
           <FlipCard 
             card={currentWord}
             isFlipped={isFlipped}
-            onFlip={() => setIsFlipped(!isFlipped)}
+            onFlip={() => {
+              setIsFlipped(!isFlipped);
+              if (!isFlipped && isAutoPlay) {
+                handlePlayAudio();
+              }
+            }}
             onPlay={handlePlayAudio}
+            layout={layout}
           />
 
           <View style={styles.flashcardActions}>
             <AppButton 
-              title="Phát âm" 
-              onPress={handlePlayAudio} 
+              title="Từ trước đó" 
+              onPress={() => {
+                  setCurrentWordIndex(currentWordIndex - 1);
+                  setIsFlipped(false);
+              }}
+              disabled={currentWordIndex === 0}
               type="outline" 
-              icon="volume-up" 
-              style={{ flex: 1 }}
+              icon="arrow-back" 
+              style={{ flex: 1.5 }}
             />
             {currentWordIndex < words.length - 1 ? (
               <AppButton 
@@ -200,7 +227,9 @@ export default function StudyScreen() {
                     setIsFlipped(false);
                 }} 
                 type="primary" 
-                style={{ flex: 1 }}
+                icon="arrow-forward"
+                iconPosition="right"
+                style={{ flex: 1.5 }}
               />
             ) : (
               <AppButton 
@@ -214,6 +243,15 @@ export default function StudyScreen() {
             )}
           </View>
         </ScrollView>
+
+        <FlashcardSettingsModal
+          visible={isSettingsVisible}
+          onClose={() => setIsSettingsVisible(false)}
+          layout={layout}
+          onLayoutChange={setLayout}
+          isAutoPlay={isAutoPlay}
+          onAutoPlayChange={setIsAutoPlay}
+        />
       </ScreenLayout>
     );
   }
@@ -224,9 +262,13 @@ export default function StudyScreen() {
     
     return (
       <ScreenLayout>
+        <BaseHeader 
+          title="Bước 2: Luyện tập" 
+        />
         {currentGameType === "QUIZ" && (
           <QuizGame 
             word={currentWord} 
+            otherWords={words}
             onFinish={(correct) => handleNextGame(correct)} 
             onClose={() => router.back()} 
           />
@@ -245,13 +287,13 @@ export default function StudyScreen() {
             onClose={() => router.back()} 
           />
         )}
-        {currentGameType === "SENTENCE" && (
+        {/* {currentGameType === "SENTENCE" && (
           <SentenceGame 
             word={currentWord} 
             onFinish={(correct) => handleNextGame(correct)} 
             onClose={() => router.back()} 
           />
-        )}
+        )} */}
       </ScreenLayout>
     );
   }

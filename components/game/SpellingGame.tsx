@@ -10,14 +10,14 @@ import { Audio } from 'expo-av';
 import * as Speech from 'expo-speech';
 import React, { useEffect, useRef, useState } from 'react';
 import {
-    Dimensions,
-    KeyboardAvoidingView,
-    Platform,
-    ScrollView,
-    StyleSheet,
-    TextInput,
-    TouchableOpacity,
-    View,
+  Dimensions,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -98,18 +98,7 @@ export const SpellingGame: React.FC<SpellingGameProps> = ({ word, onFinish, onCl
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <View style={[styles.container, { paddingTop: insets.top }]}>
-        {/* Header */}
-        <View style={styles.header}>
-          <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-            <MaterialIcons name="close" size={24} color={COLORS.dark} />
-          </TouchableOpacity>
-          <View style={styles.headerTitleWrap}>
-            <ThemedText type="h3" weight="bold">Chính tả</ThemedText>
-          </View>
-          <TouchableOpacity onPress={handlePlayAudio} style={styles.audioBtn}>
-            <MaterialIcons name="volume-up" size={24} color={COLORS.teal} />
-          </TouchableOpacity>
-        </View>
+
 
         <ScrollView 
           style={styles.content}

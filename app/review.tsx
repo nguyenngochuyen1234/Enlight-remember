@@ -1,6 +1,7 @@
 import { COLORS } from "@/app/themes/colors";
 import { BaseHeader } from "@/components/layout/BaseHeader";
 import { ScreenLayout } from "@/components/layout/ScreenLayout";
+import { AppButton } from "@/components/ui/AppButton";
 import { ThemedText } from "@/components/ui/ThemedText";
 import { Word } from "@/data/types/word.type";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
@@ -75,21 +76,23 @@ export default function ReviewScreen() {
         renderItem={renderCard}
         keyExtractor={(item) => item.id.toString()}
         ListHeaderComponent={
+          <>
           <View style={styles.tabsContainer}>
+            
             <Pressable 
               style={[styles.tab, selectedTab === "REVIEW" && styles.activeTab]} 
               onPress={() => setSelectedTab("REVIEW")}
-            >
+              >
               <MaterialIcons
                 name="history"
                 size={20}
                 color={selectedTab === "REVIEW" ? COLORS.white : COLORS.textMuted}
-              />
+                />
               <ThemedText
                 weight="semibold"
                 color={selectedTab === "REVIEW" ? COLORS.white : COLORS.textMuted}
                 style={{ marginLeft: 8 }}
-              >
+                >
                 Cần ôn tập ({wordsToReview.length})
               </ThemedText>
             </Pressable>
@@ -97,21 +100,41 @@ export default function ReviewScreen() {
             <Pressable 
               style={[styles.tab, selectedTab === "NEW" && styles.activeTab]} 
               onPress={() => setSelectedTab("NEW")}
-            >
+              >
               <MaterialIcons
                 name="star-outline"
                 size={20}
                 color={selectedTab === "NEW" ? COLORS.white : COLORS.textMuted}
-              />
+                />
               <ThemedText
                 weight="semibold"
                 color={selectedTab === "NEW" ? COLORS.white : COLORS.textMuted}
                 style={{ marginLeft: 8 }}
-              >
+                >
                 Từ mới ({newWords.length})
               </ThemedText>
             </Pressable>
+   
           </View>
+          <View style={{ marginVertical: 12}}>
+
+                   {selectedTab === "NEW" ?
+              <AppButton
+              title="Học từ mới"
+              onPress={() => router.push({ pathname: '/study', params: { folderId: "" } })}
+              type="primary"
+              icon="play-circle-outline"
+              style={[ { marginBottom: 12 , borderRadius: 16,}]}
+              />
+              : <AppButton
+              title="Kiểm tra Flashcard"
+              onPress={() => router.push({ pathname: '/flashcard', params: { folderId: "" } })}
+              type="outline"
+              icon="school"
+              style={{ borderRadius: 16}}
+              />}
+              </View>
+        </>
         }
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}

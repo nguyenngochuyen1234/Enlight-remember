@@ -1,18 +1,19 @@
 import { COLORS } from '@/app/themes/colors';
 import { AppButton } from '@/components/ui/AppButton';
-import { AppCard } from '@/components/ui/AppCard';
 import { ThemedText } from '@/components/ui/ThemedText';
 import { Word } from '@/data/types/word.type';
 import { MaterialIcons } from '@expo/vector-icons';
 import confetti from 'canvas-confetti';
+import { Audio } from 'expo-av';
+import * as Speech from 'expo-speech';
 import React, { useEffect, useState } from 'react';
 import {
-    Dimensions,
-    Image,
-    Platform,
-    StyleSheet,
-    TouchableOpacity,
-    View,
+  Dimensions,
+  Image,
+  Platform,
+  StyleSheet,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -34,14 +35,48 @@ export const WordScrambleGame: React.FC<WordScrambleGameProps> = ({ word, onFini
   useEffect(() => {
     if (!word) return;
 
-    // Prepare letters with unique IDs to handle duplicate letters in a word
-    const letters = word.word.split('').map((char, index) => ({
-      id: `${char}-${index}-${Math.random()}`,
-      letter: char,
+    // Split word into chunks of 2-3 characters (except spaces)
+    const chunks: string[] = [];
+    let i = 0;
+    const text = word.word;
+    
+    while (i < text.length) {
+      if (text[i] === ' ') {
+        chunks.push(' ');
+        i++;
+      } else {
+        // Randomly pick size 2 or 3
+        let size = Math.floor(Math.random() * 2) + 2;
+        
+        // Ensure we don't grab a space in the chunk
+        let possibleChunk = text.substr(i, size);
+        let spaceIndex = possibleChunk.indexOf(' ');
+        
+        if (spaceIndex !== -1) {
+          // If there is a space, only take up to the space
+          chunks.push(text.substr(i, spaceIndex));
+          i += spaceIndex;
+        } else {
+          // If it's near the end, and only 1 letter would be left, take all
+          if (i + size >= text.length - 1 && i + size < text.length) {
+            chunks.push(text.substr(i));
+            i = text.length;
+          } else {
+            chunks.push(possibleChunk);
+            i += size;
+          }
+        }
+      }
+    }
+
+    // Prepare chunks with unique IDs
+    const chunkItems = chunks.map((chunk, index) => ({
+      id: `${chunk}-${index}-${Math.random()}`,
+      letter: chunk, // 'letter' here means the chunk string
     }));
 
     // Shuffle
-    const shuffled = [...letters].sort(() => 0.5 - Math.random());
+    const shuffled = [...chunkItems].sort(() => 0.5 - Math.random());
     setShuffledLetters(shuffled);
     setSelectedLetters([]);
     setIsFinished(false);
@@ -62,12 +97,29 @@ export const WordScrambleGame: React.FC<WordScrambleGameProps> = ({ word, onFini
     }
   };
 
+  const playWordAudio = async () => {
+    if (!word) return;
+    if (word.audio_uri) {
+      try {
+        const { sound } = await Audio.Sound.createAsync({ uri: word.audio_uri });
+        await sound.playAsync();
+      } catch (error) {
+        Speech.speak(word.word, { language: 'en' });
+      }
+    } else {
+      Speech.speak(word.word, { language: 'en' });
+    }
+  };
+
   const checkAnswer = () => {
     const userWord = selectedLetters.map((i) => i.letter).join('');
     const correct = userWord === word.word;
     
     setIsCorrect(correct);
     setIsFinished(true);
+
+    // Phát âm từ vựng ngay khi trả lời xong
+    playWordAudio();
 
     if (correct && Platform.OS === 'web') {
       confetti({
@@ -83,59 +135,86 @@ export const WordScrambleGame: React.FC<WordScrambleGameProps> = ({ word, onFini
   };
 
   const resetWord = () => {
-    const letters = word.word.split('').map((char, index) => ({
-        id: `${char}-${index}-${Math.random()}`,
-        letter: char,
-      }));
-      setShuffledLetters([...letters].sort(() => 0.5 - Math.random()));
-      setSelectedLetters([]);
-      setIsFinished(false);
+    // Re-split using same logic as useEffect
+    const chunks: string[] = [];
+    let i = 0;
+    const text = word.word;
+    while (i < text.length) {
+      if (text[i] === ' ') {
+        chunks.push(' ');
+        i++;
+      } else {
+        let size = Math.floor(Math.random() * 2) + 2;
+        let possibleChunk = text.substr(i, size);
+        let spaceIndex = possibleChunk.indexOf(' ');
+        if (spaceIndex !== -1) {
+          chunks.push(text.substr(i, spaceIndex));
+          i += spaceIndex;
+        } else {
+          if (i + size >= text.length - 1 && i + size < text.length) {
+            chunks.push(text.substr(i));
+            i = text.length;
+          } else {
+            chunks.push(possibleChunk);
+            i += size;
+          }
+        }
+      }
+    }
+
+    const chunkItems = chunks.map((chunk, index) => ({
+      id: `${chunk}-${index}-${Math.random()}`,
+      letter: chunk,
+    }));
+    
+    setShuffledLetters([...chunkItems].sort(() => 0.5 - Math.random()));
+    setSelectedLetters([]);
+    setIsFinished(false);
   };
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-          <MaterialIcons name="close" size={24} color={COLORS.dark} />
-        </TouchableOpacity>
-        <View style={styles.headerTitleWrap}>
-          <ThemedText type="h3" weight="bold">Sắp xếp từ</ThemedText>
-        </View>
-        <TouchableOpacity onPress={resetWord} style={styles.refreshBtn}>
-          <MaterialIcons name="refresh" size={24} color={COLORS.teal} />
-        </TouchableOpacity>
-      </View>
-
       <View style={styles.content}>
         <View style={styles.hintSection}>
-          <ThemedText type="label" color={COLORS.gray} style={styles.hintLabel}>GỢI Ý</ThemedText>
-          <AppCard variant="outlined" padding={16} borderRadius={20} style={styles.hintCard}>
-             <ThemedText type="h3" weight="semibold" align="center">{word.definition}</ThemedText>
-             {word.image_uri && (
-                <Image source={{ uri: word.image_uri }} style={styles.hintImage} />
-             )}
-          </AppCard>
+          <ThemedText type="h3" weight="bold" color={COLORS.gray}>{word.definition}</ThemedText>
+          {word.image_uri && (
+             <Image source={{ uri: word.image_uri }} style={styles.hintImage} />
+          )}
         </View>
 
-        {/* Selected Letters Slots */}
+        {/* Selected Letter Chunks */}
         <View style={styles.slotsContainer}>
-          <View style={styles.lettersRow}>
-            {selectedLetters.map((item) => (
-              <TouchableOpacity
-                key={item.id}
-                style={[styles.letterBox, styles.selectedLetter]}
-                onPress={() => handleLetterPress(item, false)}
-                disabled={isFinished}
-              >
-                <ThemedText type="h2" weight="bold" color={COLORS.teal}>{item.letter}</ThemedText>
-              </TouchableOpacity>
-            ))}
-            {/* Empty slots for remaining letters */}
-            {Array.from({ length: word.word.length - selectedLetters.length }).map((_, i) => (
-              <View key={`empty-${i}`} style={styles.emptySlot} />
-            ))}
-          </View>
+          <TouchableOpacity 
+             style={[
+               styles.sentenceBox,
+               selectedLetters.length > 0 && { borderColor: COLORS.teal, borderStyle: 'solid', backgroundColor: COLORS.tealLight },
+               isFinished && isCorrect && styles.correctBox,
+               isFinished && !isCorrect && styles.wrongLetterBox
+             ]}
+             onPress={() => {
+               if (selectedLetters.length > 0 && !isFinished) {
+                 const lastItem = selectedLetters[selectedLetters.length - 1];
+                 handleLetterPress(lastItem, false);
+               }
+             }}
+             disabled={isFinished || selectedLetters.length === 0}
+             activeOpacity={0.7}
+          >
+             {selectedLetters.length === 0 ? (
+               <ThemedText color={COLORS.gray} style={{ fontStyle: 'italic' }}>Chạm vào các mảnh ghép bên dưới</ThemedText>
+             ) : (
+               <View style={styles.sentenceTextRow}>
+                 <ThemedText 
+                    type="h2" 
+                    weight="bold" 
+                    align="center"
+                    color={isFinished && !isCorrect ? COLORS.error : COLORS.teal}
+                 >
+                    {selectedLetters.map(i => i.letter).join('')}
+                 </ThemedText>
+               </View>
+             )}
+          </TouchableOpacity>
         </View>
 
         {/* Feedback Area */}
@@ -153,9 +232,7 @@ export const WordScrambleGame: React.FC<WordScrambleGameProps> = ({ word, onFini
               >
                 {isCorrect ? "Chính xác!" : "Chưa đúng rồi"}
               </ThemedText>
-              {!isCorrect && (
-                  <ThemedText color={COLORS.gray}>Đáp án: {word.word}</ThemedText>
-              )}
+              <ThemedText color={COLORS.gray}>Đáp án: {word.word}</ThemedText>
           </View>
         )}
 
@@ -165,7 +242,7 @@ export const WordScrambleGame: React.FC<WordScrambleGameProps> = ({ word, onFini
             {shuffledLetters.map((item) => (
               <TouchableOpacity
                 key={item.id}
-                style={styles.letterBox}
+                style={item.letter === ' ' ? styles.spaceSlot : styles.letterBox}
                 onPress={() => handleLetterPress(item, true)}
                 disabled={isFinished}
               >
@@ -180,7 +257,7 @@ export const WordScrambleGame: React.FC<WordScrambleGameProps> = ({ word, onFini
              <AppButton 
                title="Kiểm tra"
                onPress={checkAnswer}
-               disabled={selectedLetters.length !== word.word.length}
+               disabled={shuffledLetters.length > 0}
                type="primary"
                size="large"
                borderRadius={16}
@@ -248,15 +325,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 32,
   },
-  hintLabel: {
-    marginBottom: 12,
-    letterSpacing: 1,
-  },
-  hintCard: {
-     width: '100%',
-     alignItems: 'center',
-     backgroundColor: COLORS.white,
-  },
   hintImage: {
     width: '100%',
     height: 120,
@@ -275,9 +343,33 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 12,
   },
+  sentenceBox: {
+    minHeight: 80,
+    width: '100%',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    backgroundColor: COLORS.white,
+    borderRadius: 16,
+    borderWidth: 2,
+    borderColor: COLORS.grayLight,
+    borderStyle: 'dashed',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sentenceTextRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+  },
+  correctBox: {
+    borderColor: COLORS.success,
+    backgroundColor: COLORS.successLight,
+    borderStyle: 'solid',
+  },
   letterBox: {
-    width: 50,
+    minWidth: 50,
     height: 60,
+    paddingHorizontal: 12,
     backgroundColor: COLORS.white,
     borderRadius: 12,
     alignItems: 'center',
@@ -288,19 +380,23 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 2,
   },
+  spaceSlot: {
+    width: 40,
+    height: 60,
+    backgroundColor: COLORS.white,
+    borderRadius: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginHorizontal: 4,
+  },
   selectedLetter: {
     backgroundColor: COLORS.tealLight,
     borderWidth: 2,
     borderColor: COLORS.teal,
   },
-  emptySlot: {
-    width: 50,
-    height: 60,
-    borderRadius: 12,
-    backgroundColor: COLORS.grayLight,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderStyle: 'dashed',
+  wrongLetterBox: {
+    backgroundColor: COLORS.errorLight,
+    borderColor: COLORS.error,
   },
   feedbackArea: {
     alignItems: 'center',

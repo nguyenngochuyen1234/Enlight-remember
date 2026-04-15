@@ -105,3 +105,23 @@ export const getSRMDistribution = async (): Promise<{
 
   return stats;
 };
+
+/**
+ * Get words by SRM stage group
+ */
+export const getWordsBySRMGroup = async (stage: 'new' | 'learning' | 'retaining' | 'mastered'): Promise<Word[]> => {
+  const db = await dbPromise;
+  
+  let query = '';
+  if (stage === 'new') {
+    query = `SELECT * FROM words WHERE status <= 1 ORDER BY word ASC`;
+  } else if (stage === 'learning') {
+    query = `SELECT * FROM words WHERE status = 2 ORDER BY word ASC`;
+  } else if (stage === 'retaining') {
+    query = `SELECT * FROM words WHERE status = 3 OR status = 4 ORDER BY word ASC`;
+  } else if (stage === 'mastered') {
+    query = `SELECT * FROM words WHERE status = 5 ORDER BY word ASC`;
+  }
+
+  return await db.getAllAsync<Word>(query);
+};

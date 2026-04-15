@@ -3,10 +3,10 @@ import { StatsCard } from "@/components/ui/StatsCard";
 import { ThemedText } from "@/components/ui/ThemedText";
 import { useFolders } from "@/hooks/use-folders";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { fetchWordsData } from "@/store/wordsSlice";
+import { checkAndUpdateOverdueWords, fetchWordsData } from "@/store/wordsSlice";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { router, useFocusEffect } from "expo-router";
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { FolderCard } from "../components/folder/FolderCard";
 import { SummaryCard } from "../components/home/SummaryCard";
@@ -19,6 +19,11 @@ export default function HomeScreen() {
   
   // Get Redux state
   const { stats, loading: wordsLoading } = useAppSelector((state) => state.words);
+
+  // Update overdue words on component mount
+  useEffect(() => {
+    dispatch(checkAndUpdateOverdueWords());
+  }, [dispatch]);
 
   // Fetch words data when screen is focused
   useFocusEffect(
@@ -125,6 +130,7 @@ export default function HomeScreen() {
               name={folder.name}
               color={folder.color}
               icon={folder.icon}
+              wordCount={folder.wordCount}
             />
           ))
         )}

@@ -21,7 +21,13 @@ export const getFolders = async (): Promise<Folder[]> => {
   const db = await dbPromise;
 
   return await db.getAllAsync<Folder>(
-    `SELECT * FROM folders ORDER BY created_at DESC`,
+    `
+    SELECT f.*, COUNT(w.id) as wordCount 
+    FROM folders f
+    LEFT JOIN words w ON f.id = w.folder_id
+    GROUP BY f.id
+    ORDER BY f.created_at DESC
+    `,
   );
 };
 export const updateFolder = async (
